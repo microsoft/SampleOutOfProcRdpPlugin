@@ -1,4 +1,6 @@
 #pragma once
+#include <atomic>
+
 class Utils
 {
 public:
@@ -13,7 +15,8 @@ public:
     Utils(const Utils&) = delete;
     Utils& operator=(const Utils&) = delete;
 
-    void ReadFromVirtualChannel(HANDLE hChannel);
+    // Reads one message and returns, or, when readContinuously is true, keeps reading until stopRequested is set.
+    void ReadFromVirtualChannel(HANDLE hChannel, bool readContinuously, const std::atomic<bool>& stopRequested);
     void WriteToVirtualChannel(HANDLE hChannel, const std::string& message);
 
 private:

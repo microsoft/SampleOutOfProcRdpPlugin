@@ -4,18 +4,18 @@
 #include <string>
 #include <fstream>
 #include <mutex>
-#include <shlobj.h>   // SHGetKnownFolderPath, FOLDERID_Downloads
+#include <shlobj.h>   // SHCreateDirectoryExW
 
 #pragma comment(lib, "Shell32.lib")
-#pragma comment(lib, "Ole32.lib")
 
 // ----------------------------------------------------------------------------
 // File-based logging.
 // The plugin runs as an out-of-proc COM server with no interactive console, so
-// instead of allocating a cmd window we append timestamped lines to a log file
-// under the user's Downloads folder: <Downloads>\SamplePlugin\SamplePlugin.log
-// (falls back to %USERPROFILE%\Downloads, then %TEMP% if Downloads can't be
-// resolved / written under app isolation).
+// instead of allocating a cmd window we append timestamped lines to:
+//   %TEMP%\DiagOutputDir\SampleApp\SamplePlugin.log
+// Because the package runs isolated (AppContainer), %TEMP% resolves to the
+// package's private temp folder:
+//   %LOCALAPPDATA%\Packages\<PackageFamilyName>\AC\Temp
 // ----------------------------------------------------------------------------
 
 inline std::string NarrowUtf8(const std::wstring& w)
@@ -29,34 +29,13 @@ inline std::string NarrowUtf8(const std::wstring& w)
 
 inline std::wstring GetLogFilePath()
 {
-    std::wstring dir;
+    wchar_t tempPath[MAX_PATH + 1]{};
+    std::wstring dir = ::GetTempPathW(MAX_PATH + 1, tempPath) ? tempPath : L".\\";
+    if (dir.back() != L'\\') dir += L'\\';
 
-    PWSTR downloads = nullptr;
-    if (SUCCEEDED(::SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &downloads)) && downloads)
-    {
-        dir.assign(downloads);
-        ::CoTaskMemFree(downloads);
-    }
-
-    if (dir.empty())
-    {
-        wchar_t* userProfile = nullptr; size_t len = 0;
-        if (_wdupenv_s(&userProfile, &len, L"USERPROFILE") == 0 && userProfile)
-        {
-            dir.assign(userProfile);
-            dir += L"\\Downloads";
-            free(userProfile);
-        }
-    }
-
-    if (dir.empty())
-    {
-        wchar_t tmp[MAX_PATH]{};
-        if (::GetTempPathW(MAX_PATH, tmp)) dir.assign(tmp);
-    }
-
-    dir += L"\\SamplePlugin";
-    ::CreateDirectoryW(dir.c_str(), nullptr); // succeeds or already-exists; ignore result
+    dir += L"DiagOutputDir\\SampleApp";
+    // Creates the whole chain; ERROR_ALREADY_EXISTS is fine.
+    ::SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
     return dir + L"\\SamplePlugin.log";
 }
 
