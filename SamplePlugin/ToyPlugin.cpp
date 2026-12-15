@@ -18,6 +18,8 @@ typedef HRESULT(VCAPITYPE* PFNVCAPIGETINSTANCE)(
 
 IFACEMETHODIMP CToyPlugin::CreatePlugin(long index, IWTSPlugin** plugin)
 {
+    Log(L"CToyPlugin::CreatePlugin started");
+
     if (!plugin)
     {
         Log(L"CreatePlugin failed as plugin is null. error:" + to_wstring(E_POINTER));
@@ -43,12 +45,16 @@ IFACEMETHODIMP CToyPlugin::CreatePlugin(long index, IWTSPlugin** plugin)
     // Return the plugin pointer to the caller and detach from the smart pointer. 
     *plugin = pToyPlugin.Detach();
 
+    Log(L"CToyPlugin::CreatePlugin ended");
+
     return S_OK;
 }
 
 IFACEMETHODIMP CToyPlugin::GetPluginCount(long* count)
 {
+    Log(L"CToyPlugin::GetPluginCount started");
     // Assuming there is only 1 plugin per process, since, this is a toy example.
     *count = 1;
+    Log(L"CToyPlugin::GetPluginCount ended");
     return S_OK;
 }
