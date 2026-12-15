@@ -9,6 +9,7 @@
 // IWTSVirtualChannelManager is thus, passed to the plugin by the Remote Desktop Services subsystem.
 IFACEMETHODIMP CToyPluginImpl::Initialize(IWTSVirtualChannelManager* pChannelMgr)
 {
+    Log(L"CToyPluginImpl::Initialize started");
     ComPtr<IUnknown> pUnknown;
     Log(L"QueryPluginServiceProvider", pChannelMgr->QueryInterface(IID_PPV_ARGS(&_pPluginServiceProvider)));
     Log(L"GetWindowInfoService", _pPluginServiceProvider->GetService(RDCLIENT_WINDOW_INFO_SERVICE, &pUnknown));
@@ -21,28 +22,35 @@ IFACEMETHODIMP CToyPluginImpl::Initialize(IWTSVirtualChannelManager* pChannelMgr
     auto hr = pChannelMgr->CreateListener(pChannelName, 0, this, _pListener.ReleaseAndGetAddressOf());
 
     Log(L"CreateListener", hr);
+    Log(L"CToyPluginImpl::Initialize ended");
     return hr;
 }
 
 IFACEMETHODIMP CToyPluginImpl::Connected(void)
 {
+    Log(L"CToyPluginImpl::Connected started");
     _compositor.Run(_pWindowParentService);
+    Log(L"CToyPluginImpl::Connected ended");
     return S_OK;
 }
 
 IFACEMETHODIMP CToyPluginImpl::Disconnected(DWORD dwDisconnectCode)
 {
+    Log(L"CToyPluginImpl::Disconnected started");
+    Log(L"CToyPluginImpl::Disconnected ended");
     return S_OK;
 }
 
 IFACEMETHODIMP CToyPluginImpl::Terminated(void)
 {
+    Log(L"CToyPluginImpl::Terminated started");
     // Reset() releases AND nulls each ComPtr so the destructor won't Release() them a second
     // time. Raw ->Release() left the smart pointers dangling, causing a double-release/crash
     // mid-destructor that prevented the WRL object count from reaching zero (process hung).
     _pListener.Reset();
     _pWindowInfoService.Reset();
     _pPluginServiceProvider.Reset();
+    Log(L"CToyPluginImpl::Terminated ended");
     return S_OK;
 }
 
@@ -53,6 +61,7 @@ IFACEMETHODIMP CToyPluginImpl::OnNewChannelConnection(
     BOOL* pbAccept,
     IWTSVirtualChannelCallback** ppCallback)
 {
+    Log(L"CToyPluginImpl::OnNewChannelConnection started");
     // Assuming the connection is accepted trivialy, since, this is a toy plugin.
     *pbAccept = true;
 
@@ -60,6 +69,8 @@ IFACEMETHODIMP CToyPluginImpl::OnNewChannelConnection(
     ComPtr<IWTSVirtualChannelCallback> pVirtualChannelCallback = 
         Make<CToyPluginVirtualChannelCallbackImpl>(pChannel, _pWindowInfoService);
     pVirtualChannelCallback.CopyTo(ppCallback);
+
+    Log(L"CToyPluginImpl::OnNewChannelConnection ended");
 
     return S_OK;
 }

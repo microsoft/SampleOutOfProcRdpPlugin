@@ -6,7 +6,7 @@ This is an optional step as Visual Studio lets you create a test certificate. Bu
 1. $FriendlyName = "SamplePluginMsixCert"
 2. $MyStore = "Cert:\CurrentUser\My"
 3. $SelfSignCertPassword = "<YourPassword>"
-4. $SampleStringPassword = (ConvertTo-SecureString $SelfSignCertPassword  -Force -AsPlainText)
+4. $SecureStringPassword = (ConvertTo-SecureString $SelfSignCertPassword  -Force -AsPlainText)
 5. $CertStoreLocation = "Cert:\LocalMachine\Root"
 6. $CertFilePath = "C:\Users\<UserName>\Documents\$FriendlyName.pfx"
 7. $Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
@@ -17,10 +17,39 @@ This is an optional step as Visual Studio lets you create a test certificate. Bu
 12. Import-PfxCertificate -FilePath $CertFilePath -Password $SecureStringPassword -CertStoreLocation $CertStoreLocation
 13. Test-Path -Path $CertFilePath
 
+## Copy the proxy/stub dll into this project
+The package includes `SamplePluginProxyStub.dll` (see `<Content Include="SamplePluginProxyStub.dll" />` in `SamplePluginMsix.wapproj`). 
+It is not checked in (`*.dll` is git ignored), so after building `IWTSPluginProxy` copy it here:
+```
+copy x64\Release\IWTSPluginProxy.dll SamplePluginMsix\SamplePluginProxyStub.dll
+```
+
 ## Sign the msix using the above certificate
 Right click on `SamplePluginMsix` project -> Publish -> Create App Packages... In the prompt select the `.pfx` that was created above or create one now using Visual Studio. This generates the `msix`.
 
+From the command line (Developer PowerShell), a signed sideload package can be built with:
+```
+msbuild SamplePluginMsix\SamplePluginMsix.wapproj /restore /p:Configuration=Release /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true /p:PackageCertificateKeyFile= /p:PackageCertificateThumbprint=<YourCertificateThumbprint>
+```
+The package is written to `SamplePluginMsix\AppPackages\SamplePluginMsix_<Version>_x64_Test\`.
+
 ## Install the msix now.
+If the signing certificate is not trusted on the machine yet, import it first (from an administrator PowerShell):
+```
+Import-Certificate -FilePath .\SamplePluginMsix_<Version>_x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage .\SamplePluginMsix_<Version>_x64.msix
+```
+
+# Publishing to the Microsoft Store
+The manifest uses the Store identity `MicrosoftCorporationII.fb3b91ad-b5a6-40ec-a2a1-d09`, so the same project builds the Store package.
+1. Increase `Version` in the `<Identity>` element of `Package.appxmanifest`. It must be higher than every version already published in Partner Center.
+2. Build the Store upload (no signing needed, the Store signs the package):
+   ```
+   msbuild SamplePluginMsix\SamplePluginMsix.wapproj /restore /p:Configuration=Release /p:Platform=x64 /p:UapAppxPackageBuildMode=StoreUpload /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false /p:AppxPackageDir=<OutputFolder>\
+   ```
+   This produces `SamplePluginMsix_<Version>_x64.msixupload` in `<OutputFolder>`.
+3. In Partner Center, create a new submission for the app, upload the `.msixupload` under Packages and submit it for certification.
+   The package uses the restricted capability `runFullTrust`, which needs a justification in the submission.
 
 # FAQs
 ## What makes this msix COM capable?
@@ -67,6 +96,7 @@ So, the flow then becomes,
 4. `Id="ToyPlugin"`: A unique ID for this extension within the app package.
 5. `PublicFolder="Public"`: Specifies a folder inside the MSIX package that contains public resources (like configs, binaries, or assets).
 6. `<ComServer>7B426A55-B731-482B-9D35-CF2A810712CB</ComServer>`: This links the extension to a COM Server, which handles the plugin’s execution.
+7. `<InitializationDvcName>SamplePluginChannel</InitializationDvcName>`: The dynamic virtual channel name this plugin serves. When the remote side opens a channel with this name, an RDP client that loads plugins on demand (for example Windows App) uses it to find and activate this plugin. Without it the plugin is never launched for `SamplePluginChannel`.
 
 ## How is the plugin is discovered and used?
 1. Windows installs the MSIX package.
@@ -75,7 +105,7 @@ So, the flow then becomes,
 4️. If a match is found (e.g., an RDP client looks for com.microsoft.rdp.plugin.wtsplugin), Windows loads the extension dynamically.
 
 ## How is the SamplePluginProxyStub used to do marshalling and unmarshalling?
-1. The `SamplePluginProxyStub.dll` is geneated has COM classes which enable marshalling and unmarshalling. The CLSID of that COM class is `CLSID_SamplePluginProxyStub` which comes from the `IWTSPlugin.idl` file.
+1. The `SamplePluginProxyStub.dll` (built by the `IWTSPluginProxy` project as `IWTSPluginProxy.dll` and copied here) has COM classes which enable marshalling and unmarshalling. The CLSID of that COM class is `A9FA1CF7-3024-433B-86A7-950621770265` (`CLSID_IWTSPluginProxy` / `CLSID_SamplePluginProxyStub`) which comes from the `IWTSPlugin.idl` file.
 2. In the `Package.appxmanifest` look for the `com:ComInterface` section which tells which COM interfaces will use the `SamplePluginProxyStub.dll` for marshalling and unmarshalling. For example, 
    `<com:ProxyStub Id="A9FA1CF7-3024-433B-86A7-950621770265" DisplayName="SamplePluginProxyStub" Path="SamplePluginProxyStub.dll" />` says that register a proxy stub with IID `A9FA1CF7-3024-433B-86A7-950621770265` and when its invoked for marshalling and unmarshalling use the `SamplePluginProxyStub.dll`.
    `<com:Interface Id="C0C62619-3BC1-4095-9B9A-84503E37DAA5" ProxyStubClsid="A9FA1CF7-3024-433B-86A7-950621770265" />` tells that use the aformentioned proxy stub when marshalling unmarshalling communication involving COM Interface with IID `C0C62619-3BC1-4095-9B9A-84503E37DAA5`
