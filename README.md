@@ -4,26 +4,42 @@ The plugin is loaded by a client application that is running on the client machi
 The plugin is discovered and loaded by the client application using the App Extension model.
 
 ## Proper Nouns
-1. `SamplePluginChannel`: DVC name used by `SampleApplication` and `SamplePlugin` to communicate.
+1. `SamplePluginChannel`: Dynamic virtual channel (DVC) name used by `SampleApplication` and `SamplePlugin` to communicate.
 2. `com.microsoft.rdp.plugin.wtsplugin`: App Extension name that can be used by clients to load plugins.
 3. `SamplePlugin`: Display name of the plugin msix.
 4. `7B426A55-B731-482B-9D35-CF2A810712CB`: CLSID of the COM class that the `SamplePluginMsix` invokes.
+5. `MicrosoftCorporationII.fb3b91ad-b5a6-40ec-a2a1-d09`: Microsoft Store package identity of the plugin msix.
 
 ## Solution Structure
 1. `Client`: This is the client application running in client machine that loads the plugins. This is the COM client.
-2. `SampleApplication`: This is the server (remote) side application for which the plugin is built.
-3. `SamplePlugin`: This is the plugin that is built as an msix package. This runs in the client machine and is the COM server.
-4. `SamplePluginMsix`: This is the project that packages the `SamplePlugin` as an msix package.
-5. `SamplePluginProxyStub`: Since, our plugin interfaces inherit from `IUnknown`, ole automation is not possible. So, we need to create a proxy/stub dll to do custom marshalling. This project creates the proxy/stub dll.
+2. `SampleApplication`: This is the server (remote) side application for which the plugin is built. It asks the user to pick a demo mode and talks to the plugin over `SamplePluginChannel`. See `SampleApplication\README.md`.
+3. `SamplePlugin`: This is the plugin that is built as an msix package. This runs in the client machine and is the COM server. See `SamplePlugin\README.md`.
+4. `SamplePluginMsix`: This is the project that packages the `SamplePlugin` as an msix package. See `SamplePluginMsix\README.md`.
+5. `IWTSPluginProxy`: Since, our plugin interfaces inherit from `IUnknown`, ole automation is not possible. So, we need to create a proxy/stub dll to do custom marshalling. This project creates the proxy/stub dll. See `IWTSPluginProxy\README.md`.
+
+## Demo modes
+When `SampleApplication` runs inside the remote session it asks:
+```
+Select one of the following:
+  1. Add 2 numbers (the plugin on the client side adds them and sends back the sum)
+  2. Ping pong (the plugin on the client side keeps sending echo 1, echo 2, ... until you stop it)
+```
+1. Add 2 numbers: `SampleApplication` sends `ADD <first> <second>`, the plugin replies once with `<first> + <second> = <sum>`.
+2. Ping pong: `SampleApplication` sends `PINGPONG`, the plugin sends `echo 1`, `echo 2`, ... every second until `SampleApplication` closes the channel (press any key).
 
 ## Building and running the solution
 1. The order in which the projects should be built has been setup already. So, just build the solution and the projects should be built in the correct order.
-2. Publish the SamplePlugin msix.
+2. Copy the proxy/stub dll into the msix project (it is not checked in, `*.dll` is git ignored):
+   `copy x64\Release\IWTSPluginProxy.dll SamplePluginMsix\SamplePluginProxyStub.dll`
+3. Publish the SamplePlugin msix.
     * Right click on SamplePluginMsix project and click on "Publish" -> "Create App Packages"."
     * "Sideloading" -> Select a self signing certificate ("Yes, use the current certificate"). 
-      More details on how to create the certificate is in `README.md` of `SamplePluginMsix`. -> x64, Release (x64) -> "Create".
-3. A popup will open up which will show the location of the msix package. Install the msix package by double clicking on it.
-4. Run the client executable located at "$(SolutionDir)\x64\Release\Client.exe". This should start the Client application which should load the plugins-- a terminal console should pop up.
+      More details on how to create the certificate and how to build a Microsoft Store upload are in `README.md` of `SamplePluginMsix`. -> x64, Release (x64) -> "Create".
+4. A popup will open up which will show the location of the msix package. Install the msix package by double clicking on it.
+5. Run the client executable located at "$(SolutionDir)\x64\Release\Client.exe". This should start the Client application which should load the plugins-- a terminal console should pop up.
+   Alternatively, connect to a remote machine with an RDP client that supports out of proc plugins (for example Windows App) and run `SampleApplication.exe` inside the remote session.
+6. The plugin writes its log to `%TEMP%\DiagOutputDir\SampleApp\SamplePlugin.log`. Since the plugin runs isolated (AppContainer), `%TEMP%` is the package's own temp folder:
+   `%LOCALAPPDATA%\Packages\<PackageFamilyName>\AC\Temp\DiagOutputDir\SampleApp\SamplePlugin.log`.
 
 # Disclaimer
 1. This solution is only meant to be run with Release/x64 configuration.
